@@ -1,16 +1,19 @@
 import {validateQuestions,renderQuestion} from './schema.js';
 export const ROOM_LIFE=12*60*60*1000;
+export const RESULT_LIFE=30*24*60*60*1000;
+export const SET_SIZE=15;
 export const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 export function cleanName(value){const name=String(value||'').trim();if(!name||name.length>24||/[\u0000-\u001f<>]/.test(name))fail('Enter a name with 1–24 characters.');return name;}
 export function createPlayer(name,seat){return {id:crypto.randomUUID(),token:crypto.randomUUID()+crypto.randomUUID(),seat,name:cleanName(name),partnerId:null};}
 export function createSession(body,code){
  if(!body.adult||!body.consent)fail('Confirm you are 18+ and agree to play voluntarily.');
+ if(body.saveResults!==true)fail('Reload the game and agree to private session saving before creating a room.');
  const size=Number(body.size);if(![2,4].includes(size))fail('Choose two or four players.');
  const checked=validateQuestions(body.questions);if(checked.errors.length)fail(checked.errors[0]);
  const game=Number(body.game);if(![1,2].includes(game))fail('Choose a game.');
  const deck=checked.questions.filter(q=>q.enabled&&q.game===game);if(!deck.length)fail('Import enabled questions for this game, or use the demo.');
  if(body.shuffle)for(let i=deck.length-1;i>0;i--){const n=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[deck[n],deck[i]]=[deck[i],deck[n]];}
- return {code,size,game,created:Date.now(),expires:Date.now()+ROOM_LIFE,players:[createPlayer(body.name,0)],questions:deck,phase:'lobby',index:0,answers:{},ready:[],history:[],paused:false};
+ return {code,saveResults:true,sessionId:crypto.randomUUID(),resultExpires:Date.now()+RESULT_LIFE,size,game,created:Date.now(),expires:Date.now()+ROOM_LIFE,players:[createPlayer(body.name,0)],questions:deck,phase:'lobby',index:0,answers:{},ready:[],history:[],paused:false};
 }
 export function findPlayer(room,token){if(!room)fail('Room not found. Check the code.',404);const p=room.players.find(p=>p.token===token);if(!p)fail('This room session is invalid.',403);return p;}
 export function isRevealed(room){return room.players.length===room.size&&room.players.every(p=>Object.hasOwn(room.answers,p.id));}
@@ -18,6 +21,7 @@ export function pairsConfirmed(room){return room.players.length===room.size&&roo
 export function joinSession(room,body){
  if(!room)fail('Room not found. Check the code.',404);
  if(!body.adult||!body.consent)fail('Confirm you are 18+ and agree to play voluntarily.');
+ if(room.saveResults&&body.saveResults!==true)fail('Reload the game and agree to private session saving before joining.');
  if(room.phase!=='lobby'||room.players.length>=room.size)fail('This room is full or already started.');
  const p=createPlayer(body.name,room.players.length);if(room.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()))fail('Choose a different display name in this room.');
  room.players.push(p);return p;
@@ -45,7 +49,12 @@ export function applyAction(room,player,action,body,connected=()=>true){
  if(action==='next'){
   if(room.phase!=='reveal'||!isRevealed(room)||room.paused)fail('Everyone must answer before continuing.');
   if(!room.ready.includes(player.id))room.ready.push(player.id);
-  if(room.players.every(p=>room.ready.includes(p.id))){room.index++;room.answers={};room.ready=[];room.phase=room.index>=room.questions.length?'complete':'question';}return;
+  if(room.players.every(p=>room.ready.includes(p.id))){room.index++;room.answers={};room.ready=[];room.phase=room.index>=room.questions.length?'complete':room.index%SET_SIZE===0?'set':'question';}return;
+ }
+ if(action==='next-set'){
+  if(room.phase!=='set'||room.paused)fail('Wait for the set results.');
+  if(!room.ready.includes(player.id))room.ready.push(player.id);
+  if(room.players.every(p=>room.ready.includes(p.id))){room.ready=[];room.phase='question';}return;
  }
  if(action==='pause'){
   if(room.phase==='lobby'||room.phase==='complete')fail('The game is not running.');
@@ -53,9 +62,34 @@ export function applyAction(room,player,action,body,connected=()=>true){
  }
  fail('Unknown action.',404);
 }
+export function pairs(room){return room.players.filter(p=>p.partnerId&&p.seat<room.players.find(other=>other.id===p.partnerId)?.seat).map(p=>[p,room.players.find(other=>other.id===p.partnerId)]);}
+export function matchOutcome(answers,pair){
+ const a=answers[pair[0].id],b=answers[pair[1].id];
+ if(!a||!b||a==='SKIP'||b==='SKIP')return 'skipped';
+ return a===b?'match':'different';
+}
+export function scorePairs(room,set=null){
+ const history=room.history.filter(h=>set===null||Math.floor(h.index/SET_SIZE)===set);
+ return pairs(room).map(pair=>{
+  const outcomes=history.map(h=>matchOutcome(h.answers,pair)),points=outcomes.filter(o=>o==='match').length,eligible=outcomes.filter(o=>o!=='skipped').length;
+  return {ids:pair.map(p=>p.id),names:pair.map(p=>p.name),points,answered:eligible,played:history.length,skipped:outcomes.length-eligible,percent:eligible?Math.round(points/eligible*100):0};
+ });
+}
+export function sessionRecord(room){
+ if(!room.saveResults)fail('This older room does not retain saved results. Start a new room to save a session.');
+ return {sessionId:room.sessionId,code:room.code,created:room.created,expires:room.resultExpires||room.created+RESULT_LIFE,ended:Date.now(),game:room.game,total:room.questions.length,players:room.players.map(p=>({...p})),scores:scorePairs(room),rows:room.history.map(h=>({index:h.index,set:Math.floor(h.index/SET_SIZE)+1,question:room.questions[h.index],answers:h.answers})),pending:room.phase==='question'&&Object.keys(room.answers).length?{question:room.questions[room.index],answers:{...room.answers}}:null};
+}
+export function sessionResult(record,token){
+ if(!record||record.expires<Date.now())fail('Saved session not found or expired.',404);
+ const viewer=findPlayer(record,token);
+ const players=record.players.map(({id,name,seat,partnerId})=>({id,name,seat,partnerId}));
+ const label=answer=>players.find(p=>p.id===answer)?.name||({SKIP:'Skipped',NONE:'Neither'})[answer]||answer;
+ return {sessionId:record.sessionId,code:record.code,created:record.created,expires:record.expires,game:record.game,total:record.total,scores:record.scores,players,you:viewer.id,history:record.rows.map(row=>({index:row.index,set:row.set,id:row.question.id,question:renderQuestion(row.question.question,viewer,players),category:row.question.category,answers:players.map(p=>({id:p.id,name:p.name,label:label(row.answers[p.id])})),outcomes:pairs(record).map(pair=>({ids:pair.map(p=>p.id),outcome:matchOutcome(row.answers,pair)}))})),yourPendingAnswer:record.pending&&Object.hasOwn(record.pending.answers,viewer.id)?{question:renderQuestion(record.pending.question.question,viewer,players),answer:label(record.pending.answers[viewer.id])}:null};
+}
 export function publicState(room,viewer,connected=()=>true){
  const q=room.questions[room.index],revealed=room.phase==='reveal';
  const players=room.players.map(({id,name,seat,partnerId})=>({id,name,seat,partnerId,connected:connected({id}),answered:Object.hasOwn(room.answers,id),ready:room.ready.includes(id)}));
  const partner=players.find(p=>p.id===viewer.partnerId),pair=[players.find(p=>p.id===viewer.id),partner].filter(Boolean).sort((a,b)=>a.seat-b.seat);
- return {code:room.code,size:room.size,game:room.game,phase:room.phase,index:room.index,total:room.questions.length,expires:room.expires,paused:room.paused,players,you:viewer.id,host:viewer.seat===0,pairsConfirmed:pairsConfirmed(room),question:q?{id:q.id,category:q.category,text:renderQuestion(q.question,viewer,players)}:null,choices:room.game===1?['YES','NO','MAYBE'].map(id=>({id,label:id})):[...pair.map(p=>({id:p.id,label:p.name})),{id:'NONE',label:'Neither'}],yourAnswer:room.answers[viewer.id]??null,reveal:revealed?room.players.map(p=>({id:p.id,name:p.name,answer:room.answers[p.id],label:room.players.find(other=>other.id===room.answers[p.id])?.name||({NONE:'Neither',SKIP:'Skipped'})[room.answers[p.id]]||room.answers[p.id]})):null,completed:room.history.length};
+ const setIndex=Math.floor(Math.max(0,Math.min(room.index-(room.phase==='set'?1:0),room.questions.length-1))/SET_SIZE),setSize=Math.min(SET_SIZE,room.questions.length-setIndex*SET_SIZE);
+ return {code:room.code,sessionId:room.sessionId,saveResults:!!room.saveResults,resultExpires:room.resultExpires,size:room.size,game:room.game,phase:room.phase,index:room.index,total:room.questions.length,expires:room.expires,paused:room.paused,players,you:viewer.id,host:viewer.seat===0,pairsConfirmed:pairsConfirmed(room),round:{number:setIndex+1,total:Math.ceil(room.questions.length/SET_SIZE),position:Math.min(setSize,room.index-setIndex*SET_SIZE+1),size:setSize},scores:scorePairs(room),setScores:scorePairs(room,setIndex),match:revealed&&partner?matchOutcome(room.answers,[viewer,partner]):null,question:q?{id:q.id,category:q.category,text:renderQuestion(q.question,viewer,players)}:null,choices:room.game===1?['YES','NO','MAYBE'].map(id=>({id,label:id})):[...pair.map(p=>({id:p.id,label:p.name})),{id:'NONE',label:'Neither'}],yourAnswer:room.answers[viewer.id]??null,reveal:revealed?room.players.map(p=>({id:p.id,name:p.name,answer:room.answers[p.id],label:room.players.find(other=>other.id===room.answers[p.id])?.name||({NONE:'Neither',SKIP:'Skipped'})[room.answers[p.id]]||room.answers[p.id]})):null,completed:room.history.length};
 }

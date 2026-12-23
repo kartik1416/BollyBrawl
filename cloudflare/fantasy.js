@@ -1,10 +1,12 @@
-import {createSession,joinSession,findPlayer,applyAction,publicState,fail} from '../fantasy/state.js';
+import {createSession,joinSession,findPlayer,applyAction,publicState,sessionRecord,sessionResult,RESULT_LIFE,fail} from '../fantasy/state.js';
+import {saveRecord,readRecord,deleteRecord,deleteActive,scheduleRecords} from './session-records.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export async function routeFantasy(request,env){
  try{
   if(!env.FANTASY)return json({error:'Room service is not configured.'},503);
   const url=new URL(request.url),action=url.pathname.split('/').at(-1);
+  if(!['create','join','events','partner','start','answer','next','next-set','pause','state','export','leave','end','results','delete-results'].includes(action))fail('Unknown action.',404);
   if(request.method!=='GET'&&request.headers.get('Origin')!==url.origin)fail('Request origin rejected.',403);
   if(action==='events'){
    const code=String(url.searchParams.get('code')||'').toUpperCase();if(!/^[A-Z2-9]{6}$/.test(code))fail('Enter a six-character room code.');
@@ -16,6 +18,7 @@ export async function routeFantasy(request,env){
   if(Number(request.headers.get('content-length'))>4*1024*1024)fail('Question library is too large.',413);
   const raw=await request.text();if(raw.length>4*1024*1024)fail('Question library is too large.',413);
   let body;try{body=JSON.parse(raw);}catch{fail('Invalid request.');}
+  if(['results','delete-results'].includes(action)&&!/^[a-f0-9-]{36}$/.test(body.sessionId||''))fail('Invalid session ID.');
   for(let attempt=0;attempt<3;attempt++){
    const code=action==='create'?Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n%alphabet.length]).join(''):String(body.code||'').toUpperCase();
    if(!/^[A-Z2-9]{6}$/.test(code))fail('Enter a six-character room code.');
@@ -27,6 +30,7 @@ export async function routeFantasy(request,env){
 }
 async function readRoom(storage){
  const data=await storage.get('room');if(!data)return null;
+ if(!data.sessionId){data.sessionId=crypto.randomUUID();data.resultExpires=data.created+RESULT_LIFE;await storage.put('room',data);}
  const keys=Array.from({length:data.deckCount},(_,i)=>'deck:'+i),chunks=await storage.get(keys);
  return {...data,questions:keys.flatMap(key=>chunks.get(key)||[])};
 }
@@ -52,20 +56,35 @@ export class FantasyRoom{
     return new Response(null,{status:101,webSocket:pair[0]});
    }
    const body=await request.json();let room,player,result;
+   if(action==='results'||action==='delete-results'){
+    let response;
+    await this.ctx.storage.transaction(async storage=>{
+     const active=await readRoom(storage);
+     if(active?.sessionId===body.sessionId){
+      if(action==='delete-results')fail('Close the room before deleting its saved results.',409);
+      response=sessionResult(sessionRecord(active),body.token);
+     }else{
+      const record=await readRecord(storage,body.sessionId,body.token);
+      if(action==='delete-results'){await deleteRecord(storage,body.sessionId);response={ok:true};}
+      else response=sessionResult(record,body.token);
+     }
+    });
+    await scheduleRecords(this.ctx.storage);return json(response);
+   }
    await this.ctx.storage.transaction(async storage=>{
     room=await readRoom(storage);
-    if(room&&Date.now()>room.expires){await storage.delete('room');room=null;}
+    if(room&&Date.now()>room.expires){await saveRecord(storage,room);await deleteActive(storage,room);room=null;}
     if(action==='create'){
      if(room)fail('Room code is occupied.',409);room=createSession(body,body.code);player=room.players[0];
-     result={code:room.code,token:player.token,playerId:player.id};
+     result={code:room.code,sessionId:room.sessionId,saveResults:!!room.saveResults,token:player.token,playerId:player.id,created:room.created,resultExpires:room.resultExpires};
     }else if(action==='join'){
-     player=joinSession(room,body);result={code:room.code,token:player.token,playerId:player.id};
+     player=joinSession(room,body);result={code:room.code,sessionId:room.sessionId,saveResults:!!room.saveResults,token:player.token,playerId:player.id,created:room.created,resultExpires:room.resultExpires};
     }else{
      player=findPlayer(room,body.token);
      if(action==='state'){result={state:publicState(room,player,p=>this.connected(p))};return;}
      if(action==='leave'||action==='end'){
       if(action==='end'&&player.seat!==0)fail('Only the host can end the room.',403);
-      await storage.delete('room');room=null;result={ok:true};return;
+      await saveRecord(storage,room);await deleteActive(storage,room);room=null;result={ok:true};return;
      }
      if(action==='export'){
       if(room.phase==='lobby')fail('No revealed answers yet.');
@@ -75,7 +94,7 @@ export class FantasyRoom{
     }
     await writeRoom(storage,room);
    });
-   if(room){await this.ctx.storage.setAlarm(room.expires);this.broadcast(room);}else{await this.end('A player left. The room and its answers were deleted.');}
+   if(room){await scheduleRecords(this.ctx.storage);this.broadcast(room);}else{await this.end('Room closed. Any saved results are in Your sessions.');}
    return json(result);
   }catch(e){return json({error:e.status?e.message:'Room action failed. Please retry.'},e.status||500);}
  }
@@ -84,11 +103,15 @@ export class FantasyRoom{
   let room;
   await this.ctx.storage.transaction(async storage=>{
    room=await readRoom(storage);
-   if(room&&['question','reveal'].includes(room.phase)&&!room.players.every(p=>this.connected(p))){room.paused=true;await writeRoom(storage,room);}
+   if(room&&['question','reveal','set'].includes(room.phase)&&!room.players.every(p=>this.connected(p))){room.paused=true;await writeRoom(storage,room);}
   });
   if(room)this.broadcast(room);
  }
  webSocketError(ws){return this.webSocketClose(ws,1011,'Connection interrupted');}
- async end(message='This room expired. Start a new room.'){for(const ws of this.sockets())try{ws.send(JSON.stringify({closed:true,message}));ws.close(1000,'Room closed');}catch{}await this.ctx.storage.deleteAll();await this.ctx.storage.deleteAlarm();}
- alarm(){return this.end();}
+ async end(message='This room expired. Any saved results are in Your sessions.'){
+  await this.ctx.storage.transaction(async storage=>{const room=await readRoom(storage);if(room){await saveRecord(storage,room);await deleteActive(storage,room);}});
+  for(const ws of this.sockets())try{ws.send(JSON.stringify({closed:true,message}));ws.close(1000,'Room closed');}catch{}
+  await scheduleRecords(this.ctx.storage);
+ }
+ async alarm(){const room=await this.ctx.storage.get('room');if(room&&room.expires<=Date.now())await this.end();else await scheduleRecords(this.ctx.storage);}
 }

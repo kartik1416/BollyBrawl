@@ -4,6 +4,18 @@
 
 Open `/fantasy` for the separate questionnaire game. The fighting game stays at `/`.
 
+### Fantasy theme, sets and private session notebook
+
+The gothic violet-and-gold theme uses an original widescreen adaptation of the user's romantic fantasy reference. The optimized background is `fantasy/assets/enchanted-hall.webp`; art provenance is alongside it. Bodoni Moda and Karla are bundled with their font licenses. Matching reveals have a short confetti moment; reduced-motion preferences disable its animation without changing outcomes.
+
+Games play the selected deck in sets of up to **15 cards**. Each confirmed couple earns one point when both select the same non-skipped answer. In Game 2, this means the same person's ID (or both choosing Neither), rather than both choosing their own names. Different or skipped answers earn zero points. Each set has a scorecard; everyone must be ready before the next set starts. The final set can contain fewer than 15 cards. Percentages exclude skipped comparisons and are a game statistic, not a relationship assessment.
+
+New rooms require every participant to agree to saving their answers. **Your sessions** stores access credentials on the original devices, while the answer records live in the existing `FANTASY` Durable Objects. Records are retained for 30 days from session creation, including after a room closes or expires. A saved record includes the unique session ID, participants, revealed questions and answers, set numbers and scores. Any unfinished question reveals only the requesting player's own pending answer; other pending answers remain hidden. Legacy rooms created before this consent flow do not gain long-term retention automatically.
+
+The room code or session ID alone cannot read results: `/api/fantasy/results` also requires a valid participant bearer token. Do not log request bodies, expose tokens in result URLs, or add a public answer listing. Clearing browser storage removes that device's saved access key, so export agreed results first. Participants can permanently delete the saved record for everyone after closing the room. Expiry alarms remove active rooms and expired saved records separately. Answer rows are stored in bounded chunks, preserving compatibility with large imported decks; no new database, paid service or schema migration is needed.
+
+The local Node server supports the same sets, scores and notebook API, but stores records only in memory. Restarting it clears local rooms and saved results; the deployed Cloudflare backend is persistent.
+
 ### Public question library and admin editor
 
 Open `/fantasy/admin` and sign in with the question-editor credentials supplied for this installation. This login is separate from the fighting game's media editor. Password verification runs server-side with a salted PBKDF2 verifier; the browser receives an HttpOnly, SameSite session cookie lasting eight hours. Login attempts are rate limited. Publishing requires the same request origin and the current library version to prevent accidental overwrites from another editor.
@@ -20,9 +32,9 @@ Use the deployed Worker or root `wrangler dev` for the editor backend. `npm star
 2. Use `game=1` for Yes / No / Maybe, or `game=2` for partner-name / Neither choices. Each question needs a unique ID. Set `enabled=FALSE` to leave it out of new rooms. Optional name tokens are `{me}`, `{partner}`, `{person_a}` and `{person_b}`; A/B follow join order within each couple.
 3. Import `.xlsx` or UTF-8 `.csv`, review validation, then merge by ID or replace the library. Export Excel or CSV backups whenever needed. Maximum: 5,000 rows and 4 MB per import. Formulas are rejected; paste plain values.
 4. Create a room for two or four adults, choose a format, and share its code or invite link. Each player chooses a display name and both partners select each other. The host starts when everyone is connected and paired.
-5. Answers lock when submitted and stay private until everyone answers. Everyone must tap Ready before the next card. Players may skip, pause, or leave; leaving closes the room for everyone. A disconnect pauses play until everyone reconnects and resumes.
+5. Answers lock when submitted and stay private until everyone answers. Everyone must tap Ready before the next card or set. Players may skip, pause, or close the room for everyone. A disconnect pauses play until everyone reconnects and resumes. Closing preserves the consented private notebook for 30 days; participants may delete that saved session separately.
 
-Private imported libraries are stored in that browser, so keep exported backups. Profiles are temporary room seats, not permanent accounts. The host's selected deck and answers are stored server-side for the room, shared reveals can be exported by participants, and rooms expire after 12 hours. Closing a room deletes its stored deck and answers, while the published public library remains available to other visitors. This app does not promise anonymity from other participants; use only questions everyone agrees to share.
+Private imported libraries are stored in that browser, so keep exported backups. Profiles are temporary room seats, not permanent accounts. Active rooms expire after 12 hours. Closing deletes their unplayed deck and active state; consented session results remain privately accessible for 30 days or until a participant deletes them. The public question library remains available to other visitors. This app does not promise anonymity from other participants; use only questions everyone agrees to share.
 
 Only six neutral demo cards are included. Import your own question library to play a longer session. Do not add private information about anyone without their consent.
 
@@ -94,10 +106,10 @@ Each code gets one room, two seats, authenticated WebSocket input and the same f
 | Models, textures, portraits, audio | Static files on Pages; never put these binaries in SQL |
 | CPU and training sessions | Browser memory; no database |
 | Two-player room and current match | Room Worker / Durable Object shared state |
-| Accounts, saved results, rankings, replay history | Not implemented; add D1 or another database only when these features are wanted |
+| Fighting-game accounts, rankings, replay history | Not implemented; the separate questionnaire game has its own private 30-day session results |
 | Future large media | R2 object storage if needed; not necessary for this release |
 
-No persistent player tracking or analytics is enabled. Reloading CPU play starts a new session. For saved history later, record match IDs, player IDs, winner, score, arena and timestamps in a database, and keep large replay/media files in object storage.
+No persistent fighting-player tracking or analytics is enabled. Reloading CPU play starts a new session. The separate couples questionnaire game stores consented private results as described above. Future fighting replay/media files should use object storage rather than the questionnaire notebook.
 
 ## Local development
 

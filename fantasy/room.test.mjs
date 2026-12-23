@@ -3,7 +3,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {DEMO_QUESTIONS} from './schema.js';
 const base=process.env.FANTASY_TEST_URL||'http://127.0.0.1:4173';
 const clients=[];
-async function post(action,body,expected=200){const r=await fetch(base+'/api/fantasy/'+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify(body)});const data=await r.json();assert.equal(r.status,expected,JSON.stringify(data));return data;}
+async function post(action,body,expected=200){if(['create','join'].includes(action))body={saveResults:true,...body};const r=await fetch(base+'/api/fantasy/'+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:base},body:JSON.stringify(body)});const data=await r.json();assert.equal(r.status,expected,JSON.stringify(data));return data;}
 async function open(session){
  const packets=[],controller=new AbortController(),c={session,packets,close(){controller.abort();this.ws?.close();}};clients.push(c);
  const url=new URL('/api/fantasy/events',base);url.search=new URLSearchParams({code:session.code,token:session.token});
@@ -35,6 +35,8 @@ try{
  clients[3].close();await until(()=>clients[0].packets.at(-1)?.state?.paused);await post('pause',{...host,paused:false},400);
  const reconnected=await open(sessions[3]);await until(()=>reconnected.packets.at(-1)?.state?.players.every(p=>p.connected));await post('pause',{...host,paused:false});
  await post('leave',host);await until(()=>clients[1].packets.at(-1)?.closed);await post('state',host,404);
+ const saved=await post('results',host);assert.equal(saved.history.length,1);assert.equal(saved.history[0].answers.length,4);assert.equal(saved.sessionId,host.sessionId);assert.equal(saved.players.some(p=>p.token),false);
+ await post('results',{...host,token:'wrong'},403);await post('delete-results',host);await post('results',sessions[1],404);
  const many=Array.from({length:1200},(_,i)=>({...DEMO_QUESTIONS[0],id:'bulk-'+i,sort_order:i}));const big=await post('create',{size:2,game:1,name:'Host',adult:true,consent:true,questions:many});assert.equal((await post('state',big)).state.total,1200);await post('leave',big);
- console.log('Room integration passed: four seats, pair confirmation, no early answer leaks, shared reveal, all-ready advance, disconnect/reconnect, deletion and 1,200-card deck.');
+ console.log('Room integration passed: four seats, pair confirmation, no early answer leaks, shared reveal, all-ready advance, disconnect/reconnect, saved results after close, authenticated deletion and 1,200-card deck.');
 }finally{for(const c of clients)c.close();}
