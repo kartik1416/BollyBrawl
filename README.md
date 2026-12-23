@@ -1,5 +1,30 @@
 # BollyBrawl
 
+## Between Us questionnaire game
+
+Open `/fantasy` for the separate questionnaire game. The fighting game stays at `/`.
+
+1. Open **Question library** and download the Excel template. Fill the **Questions** sheet, keeping the six headers: `id`, `game`, `question`, `category`, `enabled`, `sort_order`. The **Examples** and **Instructions** sheets are guidance only.
+2. Use `game=1` for Yes / No / Maybe, or `game=2` for partner-name / Neither choices. Each question needs a unique ID. Set `enabled=FALSE` to leave it out of new rooms. Optional name tokens are `{me}`, `{partner}`, `{person_a}` and `{person_b}`; A/B follow join order within each couple.
+3. Import `.xlsx` or UTF-8 `.csv`, review validation, then merge by ID or replace the library. Export Excel or CSV backups whenever needed. Maximum: 5,000 rows and 4 MB per import. Formulas are rejected; paste plain values.
+4. Create a room for two or four adults, choose a format, and share its code or invite link. Each player chooses a display name and both partners select each other. The host starts when everyone is connected and paired.
+5. Answers lock when submitted and stay private until everyone answers. Everyone must tap Ready before the next card. Players may skip, pause, or leave; leaving closes the room for everyone. A disconnect pauses play until everyone reconnects and resumes.
+
+The library is stored in that browser, so keep exported backups. Profiles are temporary room seats, not permanent accounts. The host's selected deck and answers are stored server-side for the room, shared reveals can be exported by participants, and rooms expire after 12 hours. Closing a room deletes its stored deck and answers. This app does not promise anonymity from other participants; use only questions everyone agrees to share.
+
+Only six neutral demo cards are included. Import your own question library to play a longer session. Do not add private information about anyone without their consent.
+
+`npm start` serves the game and local rooms at `http://127.0.0.1:4173/fantasy`. Local rooms are in memory and disappear when the server restarts. The root Cloudflare Worker uses the `FANTASY` Durable Object binding and migration `v3` for persistent, reconnectable rooms; no separate database setup is required. The old Pages-only adapter does not provide this game backend.
+
+Validation:
+
+```sh
+npm test
+node fantasy/room.test.mjs
+# For the root Worker runtime:
+# FANTASY_TEST_URL=http://127.0.0.1:8812 node fantasy/room.test.mjs
+```
+
 Browser-based HTML, JavaScript and Three.js fighting game. Six fighters, three arenas (Film City Backlot, Dhobi Pachad Akhada and Cinema), CPU, training and two-player rooms.
 
 ## Hosting: Cloudflare Workers Builds (current deployment), no Docker required

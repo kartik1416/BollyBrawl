@@ -22,6 +22,10 @@
       {
         "name": "CONTENT",
         "class_name": "SiteContent"
+      },
+      {
+        "name": "FANTASY",
+        "class_name": "FantasyRoom"
       }
     ]
   },
@@ -36,6 +40,12 @@
       "tag": "v2",
       "new_sqlite_classes": [
         "SiteContent"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "FantasyRoom"
       ]
     }
   ],
