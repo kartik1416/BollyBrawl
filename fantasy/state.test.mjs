@@ -71,3 +71,7 @@ test('saving a new session requires the current host and joiner consent flow',()
  assert.throws(()=>joinSession(r,{name:'Blair',adult:true,consent:true}),/agree to private session saving/);
  assert.throws(()=>sessionRecord({...r,saveResults:false}),/older room/);
 });
+
+test('new rooms reject explicit imported decks on the server',()=>{
+ assert.throws(()=>createSession({size:2,game:1,name:'Alex',adult:true,consent:true,saveResults:true,questions:[{...DEMO_QUESTIONS[0],question:'sexual content'}]},'ABC234'),/non-explicit/);
+});

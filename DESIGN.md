@@ -10,8 +10,8 @@ The physical scene is a quiet late-night game on individual phones or laptops. D
 ## Tokens and typography
 - Canvas `#15111e`; primary panel `#211a2d`; raised panel `#2d223b`.
 - Text `#f6eddf`; secondary `#c1afc7`; gold `#e4bd79`; rose `#c78099`; connected status `#abcfb9`.
-- Bodoni Moda, self-hosted, for the romantic display voice and question text; Karla, self-hosted, for controls and body copy. Both retain their OFL licenses.
-- Functional type is at least 11px; body copy is typically 14–16px. Phone inputs use 16px to prevent automatic browser zoom.
+- Following the user's readability correction, all live interface text uses self-hosted Karla with a system sans-serif fallback. Headings, questions, answers, names and scores use clear medium or semibold weights. No italic or decorative serif is used for live text; the ornamental lettering belongs only to the background artwork. Font licenses are retained.
+- Body copy and inputs use 16px; ordinary labels and statuses use 14px (13px for a few compact phone navigation/meta roles). Question text uses 25–32px with 1.45–1.5 line-height. Headings use normal tracking and no italics. Phone inputs remain 16px to prevent automatic browser zoom.
 - Main content max-width 1360px; 40px desktop gutters, 18px mobile gutters. Framed 18px-radius surfaces deliberately echo the reference's tarot-game objects rather than dashboard chrome.
 
 ## State and interaction inventory

@@ -22,9 +22,9 @@ Open `/fantasy/admin` and sign in with the question-editor credentials supplied 
 
 Import the Excel/CSV template, choose **Replace draft** or **Merge by ID**, review the rows, and enable or disable questions. Imports only change the draft. Review the publication checklist and click **Publish enabled questions**, then confirm. Only enabled rows appear in the public API. Drafts are held in page memory; export a backup before leaving. **Reload published deck** discards the current draft and loads the live version.
 
-Public decks are limited to non-explicit relationship and compatibility questions. Conservative server-side keyword screening supplements the administrator's review; it is not comprehensive semantic moderation and may reject ambiguous wording. The previously supplied explicit workbook is not included or published.
+Public decks and newly created rooms are limited to non-explicit relationship and compatibility questions. Conservative server-side keyword screening supplements the administrator's review; it is not comprehensive semantic moderation and may reject ambiguous wording. The previously supplied explicit workbook is not included or published.
 
-All visitors automatically load the published library at `/api/question-library` when opening the game, without importing anything. The starting deck has six neutral cards. The **Question deck** selector also allows a private browser import or the demo. Public updates apply to newly loaded games; existing rooms retain their own decks. Private imports are never published automatically. The shared deck persists in the existing `CONTENT` Durable Object under separate `qlib:` keys; no new database or migration is needed.
+All visitors automatically load the published library at `/api/question-library` when opening the game, without importing anything. The public starter deck has 60 neutral cards: 30 per format, or two complete 15-card sets each. The **Question deck** selector also allows a private browser import or the demo. Public updates apply to newly loaded games; existing rooms retain their own decks. Private imports are never published automatically. The shared deck persists in the existing `CONTENT` Durable Object under separate `qlib:` keys; no new database or migration is needed.
 
 Use the deployed Worker or root `wrangler dev` for the editor backend. `npm start` serves only a neutral public starter deck locally. Run the local publishing integration check with `QUESTION_ADMIN_PASSWORD` provided through the environment and `node cloudflare/question-library.test.mjs`; it refuses production URLs because it temporarily replaces the test library.
 
@@ -36,7 +36,7 @@ Use the deployed Worker or root `wrangler dev` for the editor backend. `npm star
 
 Private imported libraries are stored in that browser, so keep exported backups. Profiles are temporary room seats, not permanent accounts. Active rooms expire after 12 hours. Closing deletes their unplayed deck and active state; consented session results remain privately accessible for 30 days or until a participant deletes them. The public question library remains available to other visitors. This app does not promise anonymity from other participants; use only questions everyone agrees to share.
 
-Only six neutral demo cards are included. Import your own question library to play a longer session. Do not add private information about anyone without their consent.
+The public starter library contains 60 neutral relationship questions. A separate six-card demo remains available. Import additional non-explicit questions to play longer sessions. Do not add private information about anyone without their consent.
 
 `npm start` serves the game and local rooms at `http://127.0.0.1:4173/fantasy`. Local rooms are in memory and disappear when the server restarts. The root Cloudflare Worker uses the `FANTASY` Durable Object binding and migration `v3` for persistent, reconnectable rooms; no separate database setup is required. The old Pages-only adapter does not provide this game backend.
 

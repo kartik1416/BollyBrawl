@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRoomService} from './rooms.mjs';
 import {createFantasyService} from './fantasy/local.mjs';
-import {DEMO_QUESTIONS} from './fantasy/schema.js';
+import {STARTER_QUESTIONS} from './fantasy/starter-deck.js';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 const rooms=createRoomService();
@@ -13,7 +13,7 @@ const types={'.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetm
 const server=http.createServer(async(req,res)=>{
  let url;
  try{url=new URL(req.url,'http://localhost');}catch{res.writeHead(400).end();return;}
- if(url.pathname==='/api/question-library'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({version:0,updated:null,questions:DEMO_QUESTIONS}));return;}
+ if(url.pathname==='/api/question-library'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({version:0,updated:null,questions:STARTER_QUESTIONS}));return;}
  if(url.pathname.startsWith('/api/question-library/')){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Use the deployed Cloudflare site or Wrangler dev for the question library editor.'}));return;}
  if(await fantasy.handle(req,res,url))return;
  if(await rooms.handle(req,res,url))return;

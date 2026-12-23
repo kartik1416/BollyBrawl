@@ -1,4 +1,5 @@
-import {validateQuestions,renderQuestion} from './schema.js';
+import {renderQuestion} from './schema.js';
+import {validatePublicQuestions} from './publishing.js';
 export const ROOM_LIFE=12*60*60*1000;
 export const RESULT_LIFE=30*24*60*60*1000;
 export const SET_SIZE=15;
@@ -9,7 +10,7 @@ export function createSession(body,code){
  if(!body.adult||!body.consent)fail('Confirm you are 18+ and agree to play voluntarily.');
  if(body.saveResults!==true)fail('Reload the game and agree to private session saving before creating a room.');
  const size=Number(body.size);if(![2,4].includes(size))fail('Choose two or four players.');
- const checked=validateQuestions(body.questions);if(checked.errors.length)fail(checked.errors[0]);
+ const checked=validatePublicQuestions(body.questions);if(checked.errors.length)fail(checked.errors[0]);
  const game=Number(body.game);if(![1,2].includes(game))fail('Choose a game.');
  const deck=checked.questions.filter(q=>q.enabled&&q.game===game);if(!deck.length)fail('Import enabled questions for this game, or use the demo.');
  if(body.shuffle)for(let i=deck.length-1;i>0;i--){const n=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[deck[n],deck[i]]=[deck[i],deck[n]];}

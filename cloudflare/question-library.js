@@ -1,4 +1,4 @@
-import {DEMO_QUESTIONS} from '../fantasy/schema.js';
+import {STARTER_QUESTIONS} from '../fantasy/starter-deck.js';
 import {validatePublicQuestions} from '../fantasy/publishing.js';
 import {QUESTION_ADMIN} from './question-admin-verifier.js';
 
@@ -17,7 +17,7 @@ async function body(request,max=4*1024*1024){
 }
 async function read(storage){
  const meta=await storage.get(metaKey);
- if(!meta)return {version:0,updated:null,questions:DEMO_QUESTIONS};
+ if(!meta)return {version:0,updated:null,questions:STARTER_QUESTIONS};
  const keys=Array.from({length:meta.chunks},(_,i)=>prefix+'deck:'+i),chunks=keys.length?await storage.get(keys):new Map();
  return {version:meta.version,updated:meta.updated,questions:keys.flatMap(key=>chunks.get(key)||[])};
 }
