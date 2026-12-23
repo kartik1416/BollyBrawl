@@ -2,17 +2,17 @@ import {GAME_NAMES,validateQuestions} from './schema.js';
 import {getLibrary,saveLibrary,importQuestions,exportQuestions,exportCsv,download,DEMO_QUESTIONS,excel} from './library.js';
 import {createClient} from './client.js';
 const $=id=>document.getElementById(id);
-let library=getLibrary(),game=1,demo=false,pending=null,page=0,state=null,noticeTimer,activeView=null;
+let library=getLibrary(),game=1,pending=null,page=0,state=null,noticeTimer,activeView=null,published=[],publicLoaded=false,source='public';
 function notice(message,bad=false){$('notice').textContent=message;$('notice').classList.toggle('bad',bad);$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,6500);}
 function view(name){const changed=activeView!==name;activeView=name;for(const id of ['home','library','room','how'])$(id).hidden=id!==name;for(const [id,target] of [['nav-play','home'],['nav-library','library'],['nav-how','how']])$(id).classList.toggle('active',name===target);if(changed)window.scrollTo(0,0);}
 async function confirm(title,copy){$('confirm-title').textContent=title;$('confirm-copy').textContent=copy;const dialog=$('confirm-dialog');dialog.showModal();return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true}));}
 async function busy(button,fn){button.disabled=true;try{await fn();}catch(e){notice(e.message,true);}finally{button.disabled=false;}}
-function deck(){return demo?DEMO_QUESTIONS:library;}
+function deck(){return source==='public'?published:source==='demo'?DEMO_QUESTIONS:library;}
 function counts(){
  $('nav-count').textContent=library.length;$('total-count').textContent=library.length;
  for(const n of [1,2])$('game'+n+'-count').textContent=library.filter(q=>q.game===n).length;
- const n=deck().filter(q=>q.game===game&&q.enabled).length;$('deck-label').textContent=`${demo?'Demo deck':'Your library'} · ${n} enabled ${n===1?'question':'questions'}`;
- $('use-demo').textContent=demo?'Use my imported library':'Try the 6-card demo';
+ const n=deck().filter(q=>q.game===game&&q.enabled).length;$('deck-label').textContent=`${source==='public'?'Published library':source==='demo'?'Demo deck':'Your library'} · ${source==='public'&&!publicLoaded?'loading…':n+' enabled '+(n===1?'question':'questions')}`;
+ $('use-demo').textContent=source==='demo'?'Use published questions':'Try the 6-card demo';$('deck-source').value=source;$('create-button').disabled=source==='public'&&!publicLoaded;
  $('export-xlsx').disabled=$('export-csv').disabled=!library.length;
 }
 function table(){
@@ -28,7 +28,7 @@ function table(){
 }
 for(const [id,target] of [['nav-play','home'],['nav-library','library'],['open-library','library'],['nav-how','how'],['how-play','home']])$(id).onclick=()=>{view(target);if(target==='library')table();};
 for(const b of document.querySelectorAll('[data-game]'))b.onclick=()=>{game=Number(b.dataset.game);for(const peer of document.querySelectorAll('[data-game]'))peer.classList.toggle('selected',peer===b);counts();};
-$('use-demo').onclick=()=>{demo=!demo;counts();};
+$('use-demo').onclick=()=>{source=source==='demo'?'public':'demo';counts();};$('deck-source').onchange=()=>{source=$('deck-source').value;counts();};
 $('search').oninput=$('filter-game').onchange=()=>{page=0;table();};$('prev-page').onclick=()=>{page--;table();};$('next-page').onclick=()=>{page++;table();};
 $('import-file').onchange=async()=>{
  const input=$('import-file'),file=input.files[0];if(!file)return;input.disabled=true;pending=null;
@@ -43,7 +43,7 @@ $('confirm-import').onclick=async()=>{
  if($('import-action').value==='replace'&&library.length&&!await confirm('Replace your question library?',`This replaces ${library.length} questions stored on this device. Export a backup first if you need them.`))return;
  const rows=$('import-action').value==='replace'?pending:[...new Map([...library,...pending].map(q=>[q.id,q])).values()];
  const result=validateQuestions(rows);if(result.errors.length){notice(result.errors[0],true);return;}
- try{saveLibrary(result.questions);library=result.questions;demo=false;pending=null;$('import-preview').hidden=true;page=0;table();notice('Your library is saved on this device.');}catch{notice('Browser storage is full. Keep your Excel backup and try a smaller library.',true);}
+ try{saveLibrary(result.questions);library=result.questions;source='personal';pending=null;$('import-preview').hidden=true;page=0;table();notice('Your library is saved on this device.');}catch{notice('Browser storage is full. Keep your Excel backup and try a smaller library.',true);}
 };
 $('export-xlsx').onclick=()=>busy($('export-xlsx'),()=>exportQuestions(library));$('export-csv').onclick=()=>exportCsv(library);
 $('clear-library').onclick=async()=>{if(!library.length)return;if(!await confirm('Clear this device’s library?','Export a backup first if you need these questions. Active rooms keep their existing decks.'))return;saveLibrary([]);library=[];table();notice('Library cleared.');};
@@ -90,3 +90,4 @@ function renderRoom(next){
 }
 const invite=new URLSearchParams(location.search).get('room');if(invite){$('join-code').value=invite.toUpperCase().slice(0,6);$('join-form').classList.add('invited');setTimeout(()=>$('guest-name').focus(),100);}
 counts();table();view('home');client.restore();document.documentElement.dataset.appReady='true';
+try{const response=await fetch('/api/question-library');if(!response.ok)throw Error('Published library unavailable. Retry or choose a deck on this device.');const data=await response.json(),checked=validateQuestions(data.questions);if(checked.errors.length)throw Error('Published library could not be loaded.');published=checked.questions;publicLoaded=true;counts();}catch(e){notice(e.message,true);$('deck-label').textContent='Published library unavailable — choose another deck or reload.';}

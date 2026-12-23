@@ -4,13 +4,25 @@
 
 Open `/fantasy` for the separate questionnaire game. The fighting game stays at `/`.
 
+### Public question library and admin editor
+
+Open `/fantasy/admin` and sign in with the question-editor credentials supplied for this installation. This login is separate from the fighting game's media editor. Password verification runs server-side with a salted PBKDF2 verifier; the browser receives an HttpOnly, SameSite session cookie lasting eight hours. Login attempts are rate limited. Publishing requires the same request origin and the current library version to prevent accidental overwrites from another editor.
+
+Import the Excel/CSV template, choose **Replace draft** or **Merge by ID**, review the rows, and enable or disable questions. Imports only change the draft. Review the publication checklist and click **Publish enabled questions**, then confirm. Only enabled rows appear in the public API. Drafts are held in page memory; export a backup before leaving. **Reload published deck** discards the current draft and loads the live version.
+
+Public decks are limited to non-explicit relationship and compatibility questions. Conservative server-side keyword screening supplements the administrator's review; it is not comprehensive semantic moderation and may reject ambiguous wording. The previously supplied explicit workbook is not included or published.
+
+All visitors automatically load the published library at `/api/question-library` when opening the game, without importing anything. The starting deck has six neutral cards. The **Question deck** selector also allows a private browser import or the demo. Public updates apply to newly loaded games; existing rooms retain their own decks. Private imports are never published automatically. The shared deck persists in the existing `CONTENT` Durable Object under separate `qlib:` keys; no new database or migration is needed.
+
+Use the deployed Worker or root `wrangler dev` for the editor backend. `npm start` serves only a neutral public starter deck locally. Run the local publishing integration check with `QUESTION_ADMIN_PASSWORD` provided through the environment and `node cloudflare/question-library.test.mjs`; it refuses production URLs because it temporarily replaces the test library.
+
 1. Open **Question library** and download the Excel template. Fill the **Questions** sheet, keeping the six headers: `id`, `game`, `question`, `category`, `enabled`, `sort_order`. The **Examples** and **Instructions** sheets are guidance only.
 2. Use `game=1` for Yes / No / Maybe, or `game=2` for partner-name / Neither choices. Each question needs a unique ID. Set `enabled=FALSE` to leave it out of new rooms. Optional name tokens are `{me}`, `{partner}`, `{person_a}` and `{person_b}`; A/B follow join order within each couple.
 3. Import `.xlsx` or UTF-8 `.csv`, review validation, then merge by ID or replace the library. Export Excel or CSV backups whenever needed. Maximum: 5,000 rows and 4 MB per import. Formulas are rejected; paste plain values.
 4. Create a room for two or four adults, choose a format, and share its code or invite link. Each player chooses a display name and both partners select each other. The host starts when everyone is connected and paired.
 5. Answers lock when submitted and stay private until everyone answers. Everyone must tap Ready before the next card. Players may skip, pause, or leave; leaving closes the room for everyone. A disconnect pauses play until everyone reconnects and resumes.
 
-The library is stored in that browser, so keep exported backups. Profiles are temporary room seats, not permanent accounts. The host's selected deck and answers are stored server-side for the room, shared reveals can be exported by participants, and rooms expire after 12 hours. Closing a room deletes its stored deck and answers. This app does not promise anonymity from other participants; use only questions everyone agrees to share.
+Private imported libraries are stored in that browser, so keep exported backups. Profiles are temporary room seats, not permanent accounts. The host's selected deck and answers are stored server-side for the room, shared reveals can be exported by participants, and rooms expire after 12 hours. Closing a room deletes its stored deck and answers, while the published public library remains available to other visitors. This app does not promise anonymity from other participants; use only questions everyone agrees to share.
 
 Only six neutral demo cards are included. Import your own question library to play a longer session. Do not add private information about anyone without their consent.
 

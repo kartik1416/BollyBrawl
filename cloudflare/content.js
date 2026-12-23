@@ -1,5 +1,6 @@
 import {MEDIA_SLOTS} from '../media-slots.js';
 import {ADMIN_VERIFIER} from './admin-verifier.js';
+import {handleQuestionLibrary} from './question-library.js';
 const encoder=new TextEncoder();
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 const unhex=text=>Uint8Array.from(text.match(/../g),n=>parseInt(n,16));
@@ -13,6 +14,7 @@ export async function routeContent(request,env){
 export class SiteContent{
  constructor(ctx){this.ctx=ctx;}
  async fetch(request){
+  if(new URL(request.url).pathname.startsWith('/api/question-library'))return handleQuestionLibrary(request,this.ctx);
   try{
    const url=new URL(request.url),path=url.pathname;
    if(path==='/api/content')return json({overrides:await this.ctx.storage.get('overrides')||{}});
