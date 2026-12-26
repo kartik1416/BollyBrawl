@@ -2,7 +2,7 @@ import {validateQuestions} from './schema.js';
 
 // Public decks are for non-explicit relationship and compatibility questions.
 // This conservative check is an additional safeguard, not a semantic moderation service.
-const restricted = /\b(?:incest|rape|molest\w*|bestial\w*|zoophil\w*|necrophil\w*|minor\w*|underage|child\w*|non[- ]?consensual)\b/i;
+const restricted = /\b(?:incest|rape|molest\w*|bestial\w*|zoophil\w*|necrophil\w*|minor\w*|underage|child)\b/i;
 export function validatePublicQuestions(rows){
  const checked=validateQuestions(rows);
  if(checked.errors.length)return checked;
