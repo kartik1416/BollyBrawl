@@ -1,4 +1,4 @@
-import {createSession,joinSession,findPlayer,applyAction,publicState,sessionRecord,sessionResult,RESULT_LIFE,fail} from '../fantasy/state.js';
+import {createSession,joinSession,findPlayer,applyAction,publicState,sessionRecord,sessionResult,historyQuestion,RESULT_LIFE,fail} from '../fantasy/state.js';
 import {saveRecord,readRecord,deleteRecord,deleteActive,scheduleRecords} from './session-records.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -6,7 +6,7 @@ export async function routeFantasy(request,env){
  try{
   if(!env.FANTASY)return json({error:'Room service is not configured.'},503);
   const url=new URL(request.url),action=url.pathname.split('/').at(-1);
-  if(!['create','join','events','partner','start','answer','next','next-set','pause','state','export','leave','end','results','delete-results'].includes(action))fail('Unknown action.',404);
+  if(!['create','join','events','partner','start','answer','next','next-set','pause','switch-propose','switch-accept','switch-decline','state','export','leave','end','results','delete-results'].includes(action))fail('Unknown action.',404);
   if(request.method!=='GET'&&request.headers.get('Origin')!==url.origin)fail('Request origin rejected.',403);
   if(action==='events'){
    const code=String(url.searchParams.get('code')||'').toUpperCase();if(!/^[A-Z2-9]{6}$/.test(code))fail('Enter a six-character room code.');
@@ -31,12 +31,15 @@ export async function routeFantasy(request,env){
 async function readRoom(storage){
  const data=await storage.get('room');if(!data)return null;
  if(!data.sessionId){data.sessionId=crypto.randomUUID();data.resultExpires=data.created+RESULT_LIFE;await storage.put('room',data);}
- const keys=Array.from({length:data.deckCount},(_,i)=>'deck:'+i),chunks=await storage.get(keys);
- return {...data,questions:keys.flatMap(key=>chunks.get(key)||[])};
+ data.history=(data.history||[]).map(h=>({...h,game:h.game||data.game}));
+ if(data.bankCounts){const keys=[1,2].flatMap(g=>Array.from({length:data.bankCounts[g]||0},(_,i)=>'bank:'+g+':'+i)),chunks=await storage.get(keys),banks={};for(const g of [1,2])banks[g]=Array.from({length:data.bankCounts[g]||0},(_,i)=>chunks.get('bank:'+g+':'+i)||[]).flat();return {...data,banks,questions:banks[data.game]};}
+ const keys=Array.from({length:data.deckCount},(_,i)=>'deck:'+i),chunks=await storage.get(keys),questions=keys.flatMap(key=>chunks.get(key)||[]);
+ return {...data,questions,banks:{1:data.game===1?questions:[],2:data.game===2?questions:[]},modes:data.modes||{}};
 }
 async function writeRoom(storage,room){
- const {questions,...data}=room;
- if(!room.deckCount){const chunks={};for(let i=0;i<questions.length;i+=50)chunks['deck:'+i/50]=questions.slice(i,i+50);await storage.put(chunks);data.deckCount=Math.ceil(questions.length/50);room.deckCount=data.deckCount;}
+ const {questions,banks,...data}=room;
+ if(!room.bankCounts){const chunks={},counts={};for(const g of [1,2]){const deck=banks?.[g]||(g===room.game?questions:[]);counts[g]=Math.ceil(deck.length/50);for(let i=0;i<deck.length;i+=50)chunks['bank:'+g+':'+i/50]=deck.slice(i,i+50);}await storage.put(chunks);data.bankCounts=counts;room.bankCounts=counts;if(room.deckCount){await storage.delete(Array.from({length:room.deckCount},(_,i)=>'deck:'+i));data.deckCount=room.deckCount=0;}}
+ data.revision=room.revision=(room.revision||0)+1;
  await storage.put('room',data);
 }
 export class FantasyRoom{
@@ -88,15 +91,31 @@ export class FantasyRoom{
      }
      if(action==='export'){
       if(room.phase==='lobby')fail('No revealed answers yet.');
-      result={history:room.history.map(h=>({id:room.questions[h.index].id,game:room.questions[h.index].game,question:room.questions[h.index].question,category:room.questions[h.index].category,answers:room.players.map(p=>({name:p.name,answer:room.players.find(other=>other.id===h.answers[p.id])?.name||h.answers[p.id]}))}))};return;
+      result={history:room.history.map(h=>({...historyQuestion(room,h),game:h.game||room.game,answers:room.players.map(p=>({name:p.name,answer:room.players.find(other=>other.id===h.answers[p.id])?.name||({BOTH:'Both',NONE:'Neither',SKIP:'Skipped'})[h.answers[p.id]]||h.answers[p.id]}))}))};return;
      }
      applyAction(room,player,action,body,p=>this.connected(p));result={ok:true};
     }
     await writeRoom(storage,room);
    });
-   if(room){await scheduleRecords(this.ctx.storage);this.broadcast(room);}else{await this.end('Room closed. Any saved results are in Your sessions.');}
+   if(room){await scheduleRecords(this.ctx.storage);this.broadcast(room);if(result?.ok)result.state=publicState(room,player,p=>this.connected(p));}else{await this.end('Room closed. Any saved results are in Your sessions.');}
    return json(result);
   }catch(e){return json({error:e.status?e.message:'Room action failed. Please retry.'},e.status||500);}
+ }
+ async webSocketMessage(ws,message){
+  let id;
+  try{
+   if(typeof message!=='string'||message.length>8192)fail('Invalid live action.');
+   const input=JSON.parse(message);id=input.id;if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id||''))fail('Invalid request ID.');
+   if(!['answer','next','next-set','pause','switch-propose','switch-accept','switch-decline'].includes(input.action))fail('Use the normal API for this action.');
+   let room,player;
+   await this.ctx.storage.transaction(async storage=>{
+    room=await readRoom(storage);player=findPlayer(room,ws.deserializeAttachment()?.token);if(Date.now()>room.expires)fail('This room expired.',404);
+    room.receipts||={};const receipts=room.receipts[player.id]||[];const prior=receipts.find(r=>r.id===id);
+    if(prior){if(prior.action!==input.action)fail('Request ID was already used.',409);return;}
+    applyAction(room,player,input.action,input.body||{},p=>this.connected(p));room.receipts[player.id]=[...receipts,{id,action:input.action}].slice(-20);await writeRoom(storage,room);
+   });
+   this.broadcast(room);ws.send(JSON.stringify({ack:id,ok:true,state:publicState(room,player,p=>this.connected(p))}));
+  }catch(e){try{ws.send(JSON.stringify({ack:id,ok:false,status:e.status||400,error:e.status?e.message:'Live action failed. Please retry.'}));}catch{}}
  }
  async webSocketClose(ws,code,reason){
   try{ws.close(code===1005?1000:code,reason);}catch{}

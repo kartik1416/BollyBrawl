@@ -23,7 +23,7 @@ test('mutual partner confirmation and host-only start are enforced',()=>{
 });
 test('person-choice answers allow only the confirmed couple and name tokens resolve per viewer',()=>{
  const r=room(4,2);r.questions[0].question='{person_a} or {person_b}: who surprises {partner}?';applyAction(r,r.players[0],'start',{});
- const p=r.players[2],s=publicState(r,p);assert.equal(s.question.text,'Casey or Drew: who surprises Drew?');assert.deepEqual(s.choices.map(c=>c.label),['Casey','Drew','Neither']);
+ const p=r.players[2],s=publicState(r,p);assert.equal(s.question.text,'Casey or Drew: who surprises Drew?');assert.deepEqual(s.choices.map(c=>c.label),['Casey','Drew','Both','Neither']);
  assert.throws(()=>applyAction(r,p,'answer',{answer:r.players[0].id,questionId:r.questions[0].id}),/displayed/);
  assert.throws(()=>applyAction(r,p,'answer',{answer:p.id,questionId:'old'}),/changed/);
 });
@@ -74,4 +74,25 @@ test('saving a new session requires the current host and joiner consent flow',()
 
 test('new rooms reject explicit imported decks on the server',()=>{
  assert.throws(()=>createSession({size:2,game:1,name:'Alex',adult:true,consent:true,saveResults:true,questions:[{...DEMO_QUESTIONS[0],question:'sexual content'}]},'ABC234'),/non-explicit/);
+});
+
+test('Both is a valid matching answer and game switching preserves private progress and combined results',()=>{
+ const r=room(),[a,b]=r.players;applyAction(r,a,'start',{});applyAction(r,a,'answer',{answer:'YES',questionId:r.questions[0].id});
+ applyAction(r,a,'switch-propose',{game:2});assert.equal(publicState(r,a).paused,true);assert.equal(publicState(r,b).yourAnswer,null);
+ assert.throws(()=>applyAction(r,b,'answer',{answer:'NO',questionId:r.questions[0].id}),/switch request/);
+ applyAction(r,b,'switch-accept',{});assert.equal(r.game,2);assert.equal(r.phase,'question');assert.deepEqual(r.answers,{});
+ for(const p of r.players)applyAction(r,p,'answer',{answer:'BOTH',questionId:r.questions[0].id});
+ assert.equal(publicState(r,a).match,'match');assert.equal(scorePairs(r)[0].points,1);
+ applyAction(r,a,'switch-propose',{game:1});applyAction(r,b,'switch-accept',{});assert.equal(r.game,1);assert.equal(r.answers[a.id],'YES');assert.equal(r.phase,'question');
+ assert.equal(scorePairs(r)[0].points,0);applyAction(r,b,'answer',{answer:'YES',questionId:r.questions[0].id});assert.equal(publicState(r,a).sessionScores[0].points,2);
+ const saved=sessionResult(sessionRecord(r),a.token);assert.deepEqual(saved.history.map(h=>h.game),[2,1]);assert.equal(saved.history[0].answers[0].label,'Both');assert.equal(saved.history[0].id,'demo-4');assert.equal(saved.history[1].id,'demo-1');
+});
+
+test('every player must agree to switch and declining restores the existing question',()=>{
+ const r=room(4),original=r.questions[0].id;applyAction(r,r.players[0],'start',{});applyAction(r,r.players[0],'switch-propose',{game:2});
+ applyAction(r,r.players[1],'switch-accept',{});applyAction(r,r.players[2],'switch-accept',{});assert.equal(r.game,1);
+ assert.throws(()=>applyAction(r,r.players[3],'switch-accept',{},()=>false),/reconnect/);
+ applyAction(r,r.players[3],'switch-decline',{});assert.equal(r.switchRequest,null);assert.equal(r.questions[0].id,original);assert.equal(r.phase,'question');
+ applyAction(r,r.players[0],'switch-propose',{game:2});for(const p of r.players.slice(1))applyAction(r,p,'switch-accept',{});assert.equal(r.game,2);
+ assert.throws(()=>applyAction(r,r.players[0],'answer',{expectedGame:1,answer:'YES',questionId:original}),/game changed/);
 });

@@ -14,6 +14,7 @@ const server=http.createServer(async(req,res)=>{
  let url;
  try{url=new URL(req.url,'http://localhost');}catch{res.writeHead(400).end();return;}
  if(url.pathname==='/api/question-library'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({version:0,updated:null,questions:STARTER_QUESTIONS}));return;}
+ if(url.pathname==='/api/question-library/music'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({version:0,tracks:[]}));return;}
  if(url.pathname.startsWith('/api/question-library/')){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Use the deployed Cloudflare site or Wrangler dev for the question library editor.'}));return;}
  if(await fantasy.handle(req,res,url))return;
  if(await rooms.handle(req,res,url))return;

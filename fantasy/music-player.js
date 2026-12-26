@@ -1,0 +1,19 @@
+export function initMusicPlayer(){
+ const $=id=>document.getElementById(id),audio=new Audio();audio.preload='none';let tracks=[],index=0,playing=false,loading=false;
+ try{audio.volume=Math.min(.6,Math.max(0,Number(localStorage.getItem('between-us.music-volume')??.2)));$('music-volume').value=String(audio.volume);$('music-shuffle').checked=localStorage.getItem('between-us.music-shuffle')==='true';}catch{audio.volume=.2;}
+ function controls(){$('music-play').disabled=loading||!tracks.length;$('music-next').disabled=loading||tracks.length<2;$('music-track').disabled=!tracks.length;$('music-play').textContent=playing?'Pause':'Play';$('music-toggle').classList.toggle('playing',playing);$('music-toggle').setAttribute('aria-label',playing?'Music is playing. Open music controls.':'Open music controls.');}
+ function select(n){if(!tracks.length)return;index=(n+tracks.length)%tracks.length;const track=tracks[index];if(audio.dataset.track!==track.id){audio.src=track.url;audio.dataset.track=track.id;} $('music-track').value=track.id;controls();}
+ async function play(){if(!tracks.length)return;loading=true;controls();try{await audio.play();$('music-status').textContent='Playing quietly on this device.';}catch{$('music-status').textContent='Tap Play to start, or try another track.';}finally{loading=false;controls();}}
+ async function refresh(){try{const r=await fetch('/api/question-library/music');if(!r.ok)throw Error();const data=await r.json(),old=audio.dataset.track;tracks=data.tracks||[];$('music-track').replaceChildren();for(const track of tracks)$('music-track').append(new Option(track.title,track.id));const kept=tracks.findIndex(t=>t.id===old);if(kept<0&&old)audio.pause();index=kept>=0?kept:0;if(tracks.length)select(index);else{audio.pause();$('music-status').textContent='No public tracks yet. An admin can add music in the deck editor.';}if(tracks.length&&!playing)$('music-status').textContent='Choose your soundtrack. Tap Play to begin.';controls();}catch{$('music-status').textContent='Music is unavailable right now. Reopen this panel to retry.';}}
+ $('music-toggle').onclick=()=>{const opening=$('music-panel').hidden;$('music-panel').hidden=!opening;$('music-toggle').setAttribute('aria-expanded',String(opening));if(opening)refresh();};
+ $('music-close').onclick=()=>{$('music-panel').hidden=true;$('music-toggle').setAttribute('aria-expanded','false');$('music-toggle').focus();};
+ $('music-play').onclick=()=>playing?audio.pause():play();
+ function next(){if(!tracks.length)return;let n=index+1;if($('music-shuffle').checked&&tracks.length>1){n=Math.floor(Math.random()*(tracks.length-1));if(n>=index)n++;}select(n);play();}
+ $('music-next').onclick=next;audio.onended=next;
+ $('music-track').onchange=()=>{const wasPlaying=playing;select(tracks.findIndex(t=>t.id===$('music-track').value));if(wasPlaying)play();};
+ $('music-volume').oninput=()=>{audio.volume=Number($('music-volume').value);try{localStorage.setItem('between-us.music-volume',String(audio.volume));}catch{}};
+ $('music-shuffle').onchange=()=>{try{localStorage.setItem('between-us.music-shuffle',String($('music-shuffle').checked));}catch{}};
+ audio.onplay=()=>{playing=true;controls();};audio.onpause=()=>{playing=false;if(tracks.length)$('music-status').textContent='Paused. Your soundtrack is ready when you are.';controls();};audio.onerror=()=>{playing=false;loading=false;$('music-status').textContent='This track could not play. Try the next track or ask the admin to replace it.';controls();};
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('music-panel').hidden)$('music-close').click();});document.addEventListener('pointerdown',e=>{if(!$('music-panel').hidden&&!$('music-panel').contains(e.target)&&!$('music-toggle').contains(e.target)){$('music-panel').hidden=true;$('music-toggle').setAttribute('aria-expanded','false');}});
+ controls();refresh();
+}

@@ -29,3 +29,11 @@ The mobile gameplay card comes before secondary player/score information; lobby 
 Screenshots checked on desktop and 390px mobile. Oil UI's screenshot check found no console errors, horizontal overflow or broken artwork. The intentional framed tarot/form grouping is retained to match the user's reference. An independent Oil UI review scored the initial redesign 8/10; its two issues (inactive-answer contrast and mobile question spacing) were corrected. The user's ornate serif reference justifies the detector's stylistic italic-display warning.
 
 Artwork provenance and final image prompt are in `fantasy/assets/ART.md`. Process screenshots and review tools are kept outside the shipped application.
+
+## Mode cards, live controls and soundtrack extension
+
+The two supplied illustrated mode cards anchor selection. Their upper illustration is cropped into a compact image area, with the functional title and accurate answer choices rendered separately in clear Karla text below; this avoids overlapping baked lettering. A consistent gold border and Selected badge identify the active choice. An independent screenshot review found title overlap and excess card spacing; both were corrected.
+
+During a session, a compact two-game strip makes switching discoverable without leaving the table. Switching is a shared consent dialog, retaining both games' progress and private answers. Stable answer nodes and immediate sending feedback keep taps predictable without revealing unconfirmed answers. Four name-game choices form a two-by-two grid.
+
+Music is a secondary header control opening a small desktop panel or a phone sheet. It never starts automatically. Admin uploading, previewing, ordering and publishing remain separate from the public player's volume and playlist controls. The intentional framed tarot/form grouping remains; screenshots show no horizontal overflow or broken artwork.

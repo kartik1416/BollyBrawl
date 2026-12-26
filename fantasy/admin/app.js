@@ -1,9 +1,11 @@
+import {initMusicEditor} from './music.js';
 import {importQuestions,exportQuestions,getLibrary} from '../library.js';
 import {validatePublicQuestions} from '../publishing.js';
 const $=id=>document.getElementById(id);
 let draft=[],live=null,pending=null,page=0,dirty=false,working=false;
 function message(text,bad=false){$('message').textContent=text;$('message').classList.toggle('bad',bad);}
-function login(){live=null;$('login').hidden=false;$('editor').hidden=true;$('logout').hidden=true;}
+const music=initMusicEditor(api,message);
+function login(){music.hide();live=null;$('login').hidden=false;$('editor').hidden=true;$('logout').hidden=true;}
 async function api(path,body){
  const response=await fetch('/api/question-library/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  let data;try{data=await response.json();}catch{throw Error('The editor service is unavailable. Retry on the live site.');}
@@ -26,7 +28,7 @@ function table(){
 async function load(){
  live=await api('state');draft=structuredClone(live.questions);dirty=false;page=0;$('approve').checked=false;$('review').hidden=true;pending=null;
  $('live-count').textContent=live.questions.filter(q=>q.enabled).length;$('live-version').textContent=`Version ${live.version} · ${live.updated?'Published '+new Date(live.updated).toLocaleString():'Starter deck'}`;
- $('login').hidden=true;$('editor').hidden=false;$('logout').hidden=false;table();
+ $('login').hidden=true;$('editor').hidden=false;$('logout').hidden=false;table();music.load();
 }
 function review(result){
  const checked=result.errors.length?result:validatePublicQuestions(result.questions);pending=checked.errors.length?null:checked.questions;
@@ -52,6 +54,6 @@ $('publish').onclick=async()=>{
  const dialog=$('publish-dialog');dialog.showModal();const agreed=await new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='publish'),{once:true}));if(!agreed)return;
  await work($('publish'),async()=>{await api('publish',{questions:draft,version:live.version,confirmed:true});dirty=false;await load();message('Published. Everyone visiting the game can now use the enabled questions.');});
 };
-window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(dirty||document.querySelector('#music-editor')?.dataset.dirty==='true'){e.preventDefault();e.returnValue='';}});
 try{await load();}catch(e){if(live)message(e.message,true);else login();}
 document.documentElement.dataset.appReady='true';

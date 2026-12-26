@@ -1,5 +1,5 @@
 import {randomBytes} from 'node:crypto';
-import {createSession,joinSession,findPlayer,applyAction,publicState,sessionRecord,sessionResult,fail} from './state.js';
+import {createSession,joinSession,findPlayer,applyAction,publicState,sessionRecord,sessionResult,historyQuestion,fail} from './state.js';
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function createFantasyService(){
  const rooms=new Map(),streams=new Map(),records=new Map();
@@ -43,11 +43,11 @@ export function createFantasyService(){
      player=findPlayer(room,body.token);
      if(action==='state')result={state:publicState(room,player,p=>connected(room,p))};
      else if(action==='leave'||action==='end'){if(action==='end'&&player.seat!==0)fail('Only the host can end the room.',403);end(room,'Room closed. Any saved results are in Your sessions.');room=null;}
-     else if(action==='export'){result={history:room.history.map(h=>({...room.questions[h.index],answers:room.players.map(p=>({name:p.name,answer:room.players.find(x=>x.id===h.answers[p.id])?.name||h.answers[p.id]}))}))};}
+     else if(action==='export'){result={history:room.history.map(h=>({...historyQuestion(room,h),answers:room.players.map(p=>({name:p.name,answer:room.players.find(x=>x.id===h.answers[p.id])?.name||({BOTH:'Both',NONE:'Neither',SKIP:'Skipped'})[h.answers[p.id]]||h.answers[p.id]}))}))};}
      else applyAction(room,player,action,body,p=>connected(room,p));
     }
    }
-   if(room)broadcast(room);res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));
+   if(room){if(action!=='state'&&action!=='export')room.revision=(room.revision||0)+1;broadcast(room);if(result?.ok)result.state=publicState(room,player,p=>connected(room,p));}res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));
   }catch(e){res.writeHead(e.status||500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:e.status?e.message:'Room action failed. Please retry.'}));}
   return true;
  },close(){clearInterval(timer);for(const room of rooms.values())end(room);}};

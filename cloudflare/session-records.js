@@ -16,6 +16,7 @@ export async function readRecord(storage,id,token){
 export async function deleteRecord(storage,id){const meta=await storage.get(key(id));if(meta){const keys=rows(id,meta.chunks);if(keys.length)await storage.delete(keys);await storage.delete(key(id));}}
 export async function deleteActive(storage,room){
  await storage.delete('room');const keys=Array.from({length:room.deckCount||Math.ceil(room.questions.length/50)},(_,i)=>'deck:'+i);if(keys.length)await storage.delete(keys);
+ const bankKeys=[1,2].flatMap(g=>Array.from({length:room.bankCounts?.[g]||0},(_,i)=>'bank:'+g+':'+i));if(bankKeys.length)await storage.delete(bankKeys);
 }
 export async function scheduleRecords(storage){
  const active=await storage.get('room'),saved=await storage.list({prefix:'record:'});let next=active?.expires||Infinity;

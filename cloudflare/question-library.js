@@ -1,6 +1,7 @@
 import {STARTER_QUESTIONS} from '../fantasy/starter-deck.js';
 import {validatePublicQuestions} from '../fantasy/publishing.js';
 import {QUESTION_ADMIN} from './question-admin-verifier.js';
+import {readMusic,publicMusic,uploadMusic,saveMusic,deleteMusic} from './music-library.js';
 
 const enc=new TextEncoder(),prefix='qlib:',metaKey=prefix+'meta';
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
@@ -33,6 +34,7 @@ async function write(storage,questions,expected){
 export async function handleQuestionLibrary(request,ctx){
  try{
   const url=new URL(request.url),action=url.pathname.slice('/api/question-library'.length)||'/',storage=ctx.storage;
+  if(action==='/music'&&request.method==='GET')return json(publicMusic(await readMusic(storage)));
   if(action==='/'&&request.method==='GET'){
    const data=await storage.transaction(read);return json({...data,questions:data.questions.filter(q=>q.enabled)});
   }
@@ -51,6 +53,10 @@ export async function handleQuestionLibrary(request,ctx){
   }
   const token=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)fantasy_admin=([a-f0-9]{64})(?:;|$)/)?.[1];
   if(!token||(await storage.get(prefix+'session:'+token)||0)<Date.now())fail('Please sign in.',401);
+  if(action==='/music/state'&&request.method==='GET')return json(await readMusic(storage));
+  if(action==='/music/upload'&&request.method==='POST')return json(await uploadMusic(request,storage));
+  if(action==='/music/save'&&request.method==='POST')return json(await saveMusic(storage,await body(request,16384)));
+  if(action==='/music/delete'&&request.method==='POST')return json(await deleteMusic(storage,await body(request,2048)));
   if(action==='/logout'&&request.method==='POST'){await storage.delete(prefix+'session:'+token);return json({ok:true},200,{'Set-Cookie':cookie('',url,0)});}
   if(action==='/state'&&request.method==='GET')return json(await storage.transaction(read));
   if(action==='/publish'&&request.method==='POST'){
