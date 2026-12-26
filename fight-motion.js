@@ -1,4 +1,5 @@
 import {attackTiming} from './combat.js?v=pages16';
+import {kineticStrike} from './strike-kinematics.js';
 
 const smooth=(start,end,value)=>{
  const t=Math.max(0,Math.min(1,(value-start)/(end-start)));
@@ -6,17 +7,10 @@ const smooth=(start,end,value)=>{
 };
 
 export function strikePhases(attack){
- const {startup,active,recovery}=attackTiming(attack);
- const frame=attack.frame;
- const kick=attack.name!=='punch';
- const snap=smooth(startup*(attack.signature?.66:kick?.55:.43),startup,frame);
- const recoil=smooth(startup+(attack.signature?3:1),startup+active+(kick?5:3),frame);
+ const kinetic=kineticStrike(attack,attackTiming(attack));
  return {
-  load:smooth(0,startup*.55,frame)*(1-snap),
-  strike:snap*(1-recoil),
-  chamber:Math.max(smooth(0,startup*.58,frame)*(1-snap),
-   recoil*(1-smooth(startup+active+4,startup+active+recovery*.76,frame))),
-  weight:smooth(0,startup,frame)*(1-smooth(startup+active,startup+active+recovery,frame)),
+  ...kinetic,load:kinetic.wind,strike:kinetic.extension,
+  weight:kinetic.hip,
  };
 }
 

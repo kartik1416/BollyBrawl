@@ -1,5 +1,6 @@
 export function initMusicEditor(api,message){
  const $=id=>document.getElementById(id);let data={version:0,tracks:[]},draft=[],busy=false,dirty=false;const uploadIds=new Map();
+ try{for(const [key,id] of JSON.parse(sessionStorage.getItem('between-us.music-uploads')||'[]'))if(/^[a-f0-9-]{36}$/.test(id))uploadIds.set(key,id);}catch{}
  function controls(){$('music-publish').disabled=busy||!dirty||!$('music-rights').checked;$('music-files').disabled=busy;$('music-reload').disabled=busy;$('music-summary').textContent=`${draft.filter(t=>t.enabled).length} enabled · ${draft.length} tracks`;$('music-editor').dataset.dirty=String(dirty);}
  function changed(){dirty=true;$('music-rights').checked=false;controls();}
  function adopt(next,preserve=false){const previous=new Map(draft.map(t=>[t.id,t]));data=next;draft=next.tracks.map(t=>preserve?{...t,title:previous.get(t.id)?.title||t.title,enabled:previous.has(t.id)?previous.get(t.id).enabled:true}:{...t});dirty=preserve;$('music-rights').checked=false;render();}
@@ -19,9 +20,18 @@ export function initMusicEditor(api,message){
  $('music-files').onchange=async()=>{
   const files=[...$('music-files').files];if(!files.length)return;busy=true;controls();let added=0;
   try{for(const [i,file] of files.entries()){
-   if(file.size>8*1024*1024)throw Error(file.name+': maximum size is 8 MB.');if(!/\.(mp3|wav|ogg)$/i.test(file.name))throw Error('Use MP3, WAV or OGG files.');
+   if(file.size>120*1024*1024)throw Error(file.name+': maximum size is 120 MB.');if(!/\.(mp3|wav|ogg)$/i.test(file.name))throw Error('Use MP3, WAV or OGG files.');
    const key=[file.name,file.size,file.lastModified].join(':');if(!uploadIds.has(key))uploadIds.set(key,crypto.randomUUID());$('music-upload-status').textContent=`Uploading ${i+1} of ${files.length}: ${file.name}`;
-   const title=file.name.replace(/\.[^.]+$/,'').slice(0,80),r=await fetch('/api/question-library/music/upload?'+new URLSearchParams({title}),{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Upload-Id':uploadIds.get(key)},body:file});const result=await r.json();if(!r.ok)throw Error(result.error||'Upload failed.');adopt(result,true);added++;
+   try{sessionStorage.setItem('between-us.music-uploads',JSON.stringify([...uploadIds].slice(-24)));}catch{}
+   const title=file.name.replace(/\.[^.]+$/,'').slice(0,80),uploadId=uploadIds.get(key),upload=await api('music/begin',{uploadId,title,size:file.size});
+   if(upload.complete){adopt(upload.library,true);added++;continue;}
+   const chunk=upload.chunkSize;
+   for(let part=upload.next;part*chunk<file.size;part++){
+    let result;
+    for(let retry=0;retry<3;retry++){try{const r=await fetch('/api/question-library/music/part?'+new URLSearchParams({id:uploadId,index:part}),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file.slice(part*chunk,Math.min(file.size,(part+1)*chunk))});result=await r.json();if(!r.ok)throw Object.assign(Error(result.error||'Upload failed.'),{status:r.status});break;}catch(e){if(retry===2||[400,401,403,404,413].includes(e.status))throw e;await new Promise(resolve=>setTimeout(resolve,500*(retry+1)));}}
+    $('music-upload-status').textContent=`${i+1} of ${files.length} · ${file.name} · ${Math.round(result.received/file.size*100)}% (${(result.received/1048576).toFixed(1)} / ${(file.size/1048576).toFixed(1)} MB)`;
+   }
+   adopt(await api('music/finish',{uploadId}),true);added++;
   }message(`${added} ${added===1?'track uploaded':'tracks uploaded'}. Preview, enable, and publish to make the playlist available to everyone.`);$('music-upload-status').textContent='Upload complete. The tracks are not public until you publish.';
   }catch(e){$('music-upload-status').textContent=`${added} uploaded. ${e.message} Choose the remaining files to retry.`;message(e.message,true);}finally{busy=false;$('music-files').value='';render();}
  };

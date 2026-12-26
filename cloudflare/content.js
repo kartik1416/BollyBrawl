@@ -81,8 +81,8 @@ export class SiteContent{
   let start=0,end=meta.size-1,status=200;const range=request.headers.get('Range');
   if(range){const match=range.match(/^bytes=(\d+)-(\d*)$/);if(!match)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+meta.size}});start=Number(match[1]);end=match[2]?Math.min(Number(match[2]),end):end;if(start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+meta.size}});status=206;headers['Content-Range']=`bytes ${start}-${end}/${meta.size}`;}
   headers['Content-Length']=String(end-start+1);if(request.method==='HEAD')return new Response(null,{status,headers});
-  const first=Math.floor(start/CHUNK),last=Math.floor(end/CHUNK),keys=Array.from({length:last-first+1},(_,i)=>'media:'+id+':'+(first+i));
-  const parts=await this.ctx.storage.get(keys),bytes=new Uint8Array((last-first+1)*CHUNK);for(let i=0;i<keys.length;i++)bytes.set(new Uint8Array(parts.get(keys[i])),i*CHUNK);
-  return new Response(bytes.slice(start-first*CHUNK,end-first*CHUNK+1),{status,headers});
+  let cursor=start;const storage=this.ctx.storage;
+  const stream=new ReadableStream({async pull(controller){try{if(cursor>end){controller.close();return;}const index=Math.floor(cursor/CHUNK),part=await storage.get('media:'+id+':'+index);if(!part)throw Error('Missing media part');const bytes=new Uint8Array(part),from=cursor-index*CHUNK,length=Math.min(bytes.length-from,end-cursor+1);controller.enqueue(bytes.slice(from,from+length));cursor+=length;}catch(error){controller.error(error);}}});
+  return new Response(stream,{status,headers});
  }
 }

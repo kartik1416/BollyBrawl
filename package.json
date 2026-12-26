@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test combat.test.mjs rooms.test.mjs fantasy/state.test.mjs fantasy/publishing.test.mjs",
+    "test": "node --test combat.test.mjs strike-kinematics.test.mjs rooms.test.mjs fantasy/state.test.mjs fantasy/publishing.test.mjs",
     "start": "node server.mjs",
     "build": "node build.mjs"
   }
