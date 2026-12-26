@@ -96,3 +96,14 @@ test('every player must agree to switch and declining restores the existing ques
  applyAction(r,r.players[0],'switch-propose',{game:2});for(const p of r.players.slice(1))applyAction(r,p,'switch-accept',{});assert.equal(r.game,2);
  assert.throws(()=>applyAction(r,r.players[0],'answer',{expectedGame:1,answer:'YES',questionId:original}),/game changed/);
 });
+
+test('a completed game can switch to the other format without losing its final score',()=>{
+ const r=room(),[a,b]=r.players;applyAction(r,a,'start',{});
+ for(let i=0;i<r.questions.length;i++){
+  for(const p of r.players)applyAction(r,p,'answer',{questionId:r.questions[r.index].id,answer:'YES'});
+  for(const p of r.players)applyAction(r,p,'next',{});
+ }
+ const score=scorePairs(r)[0].points,sessionId=r.sessionId;assert.equal(r.phase,'complete');
+ applyAction(r,a,'switch-propose',{game:2});applyAction(r,b,'switch-accept',{});assert.equal(r.phase,'question');assert.equal(r.sessionId,sessionId);
+ applyAction(r,a,'switch-propose',{game:1});applyAction(r,b,'switch-accept',{});assert.equal(r.phase,'complete');assert.equal(scorePairs(r)[0].points,score);
+});

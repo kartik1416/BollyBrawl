@@ -23,4 +23,4 @@ try{
  await rpc(b,'answer',{questionId:s.question.id,answer:'YES'});s=(await post('state',host)).state;assert.equal(s.phase,'reveal');
  const exported=await post('export',host);assert.equal(exported.history.length,2);assert.deepEqual(new Set(exported.history.map(h=>h.game)),new Set([1,2]));
  console.log('Live actions passed: authenticated WebSocket acknowledgements, duplicate handling, private partial answers, all-player switching, Both matches, stale-action rejection and combined history.');
-}finally{if(host)await post('close',host).catch(()=>{});for(const c of clients)c.ws.close();}
+}finally{if(host)await post('end',host).catch(()=>{});for(const c of clients)c.ws.close();}
